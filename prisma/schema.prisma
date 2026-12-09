@@ -642,3 +642,109 @@ model DailyQuizGameAttempt {
   @@unique([questionId, employeeId])
   @@index([employeeId])
 }
+
+model RecruitmentCandidate {
+  id String @id @default(cuid())
+  applicationNumber String @unique
+  firstName String
+  lastName String
+  mobile String
+  email String?
+  position String
+  department String
+  branch String
+  profile Json
+  emailConsent Boolean @default(false)
+  whatsappConsent Boolean @default(false)
+  status String @default("RECEIVED")
+  version Int @default(1)
+  employeeId String? @unique
+  createdById String
+  createdByName String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+  interviews RecruitmentInterview[]
+  events RecruitmentEvent[]
+  files RecruitmentFile[]
+  @@index([mobile])
+  @@index([status, deletedAt])
+  @@index([createdAt])
+}
+
+model RecruitmentInterview {
+  id String @id @default(cuid())
+  candidateId String
+  scheduledAt DateTime
+  interviewer String
+  location String
+  mode String
+  remarks String @default("") @db.Text
+  recommendation String @default("")
+  cancelledAt DateTime?
+  createdAt DateTime @default(now())
+  candidate RecruitmentCandidate @relation(fields:[candidateId],references:[id],onDelete:Cascade)
+  @@index([scheduledAt, cancelledAt])
+}
+
+model RecruitmentEvent {
+  id String @id @default(cuid())
+  candidateId String
+  dedupeKey String @unique
+  kind String
+  status String
+  subject String
+  body String @db.Text
+  toEmail String?
+  toMobile String
+  expiresAt DateTime
+  actorName String
+  createdAt DateTime @default(now())
+  candidate RecruitmentCandidate @relation(fields:[candidateId],references:[id],onDelete:Cascade)
+  deliveries RecruitmentDelivery[]
+  @@index([candidateId, createdAt])
+}
+
+model RecruitmentDelivery {
+  id String @id @default(cuid())
+  eventId String
+  channel String
+  status String @default("QUEUED")
+  providerId String?
+  detail String?
+  attemptedAt DateTime?
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+  event RecruitmentEvent @relation(fields:[eventId],references:[id],onDelete:Cascade)
+  @@unique([eventId, channel])
+  @@index([status, createdAt])
+}
+
+model RecruitmentFile {
+  id String @id @default(cuid())
+  candidateId String
+  kind String
+  fileName String
+  fileType String
+  fileSize Int
+  fileData Bytes
+  createdAt DateTime @default(now())
+  candidate RecruitmentCandidate @relation(fields:[candidateId],references:[id],onDelete:Cascade)
+  @@index([candidateId])
+}
+
+model RecruitmentIntakeLink {
+  id String @id @default(cuid())
+  token String @unique
+  active Boolean @default(true)
+  createdByName String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model RecruitmentIntakeLimit {
+  id String @id
+  count Int @default(0)
+  expiresAt DateTime
+  @@index([expiresAt])
+}

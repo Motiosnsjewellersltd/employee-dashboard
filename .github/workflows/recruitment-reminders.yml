@@ -1,0 +1,59 @@
+name: Recruitment interview reminders
+on:
+  schedule:
+    - cron: '11,26,41,56 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/recruitment-reminders.yml'
+      - 'app/api/recruitment/**'
+      - 'lib/recruitment*.ts'
+permissions:
+  id-token: write
+concurrency:
+  group: recruitment-interview-reminders
+  cancel-in-progress: false
+jobs:
+  reminders:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check recruitment deployment and process queued updates
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.parse, urllib.error
+          base = 'https://employee-dashboard-five-black.vercel.app'
+          for attempt in range(24):
+              try:
+                  with urllib.request.urlopen(base + '/api/recruitment/health', timeout=15) as response:
+                      if json.load(response).get('version') == 'recruitment-v1':
+                          break
+              except Exception:
+                  pass
+              time.sleep(10)
+          else:
+              raise SystemExit('Recruitment deployment is not ready. Re-run after Vercel is Ready.')
+          endpoint = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+          endpoint += ('&' if '?' in endpoint else '?') + urllib.parse.urlencode({'audience': 'motisons-recruitment'})
+          for batch in range(20):
+              token_request = urllib.request.Request(endpoint, headers={'Authorization': 'Bearer ' + os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']})
+              with urllib.request.urlopen(token_request, timeout=20) as response:
+                  token = json.load(response)['value']
+              print('::add-mask::' + token)
+              request = urllib.request.Request(base + '/api/recruitment/jobs', data=b'{}', method='POST', headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+              try:
+                  with urllib.request.urlopen(request, timeout=65) as response:
+                      result = json.load(response)
+              except urllib.error.HTTPError as error:
+                  raise SystemExit('Recruitment scheduler HTTP ' + str(error.code) + '. Check Vercel deployment/database configuration.') from None
+              if not result.get('ok'):
+                  raise SystemExit('Recruitment job failed. Check Vercel logs.')
+              print(json.dumps(result['data']))
+              if not result['data'].get('remaining'):
+                  break
+          else:
+              print('More queued updates remain; the next scheduled run will continue.')
+          PY

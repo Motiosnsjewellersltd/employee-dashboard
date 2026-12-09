@@ -20,6 +20,7 @@ export default function PwaAppSetup() {
   const [isIosInstall, setIsIosInstall] = useState(false);
 
   useEffect(() => {
+    if (window.location.pathname.startsWith("/apply/")) return;
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch((error) => {
         console.error("Service worker registration failed:", error);

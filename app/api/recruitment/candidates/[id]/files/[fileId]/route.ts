@@ -1,0 +1,5 @@
+import { prisma } from "@/lib/prisma";
+import { recruitmentSession,recruitmentFailure } from "@/lib/recruitmentAccess";
+import { RecruitmentError } from "@/lib/recruitmentPolicy";
+export const runtime="nodejs";
+export async function GET(request:Request,ctx:{params:Promise<{id:string;fileId:string}>}){try{await recruitmentSession();const{id,fileId}=await ctx.params;const file=await prisma.recruitmentFile.findFirst({where:{id:fileId,candidateId:id,candidate:{deletedAt:null}}});if(!file)throw new RecruitmentError("File not found.",404);const inline=file.kind==="PHOTO"||file.fileType==="application/pdf"&&new URL(request.url).searchParams.get("inline")==="1";return new Response(new Uint8Array(file.fileData),{headers:{"Content-Type":file.fileType,"Content-Length":String(file.fileSize),"Content-Disposition":`${inline?"inline":"attachment"}; filename="${file.fileName.replace(/[\r\n"\\]/g,"_")}"`,"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox","Referrer-Policy":"no-referrer"}});}catch(e){return recruitmentFailure(e);}}

@@ -1,6 +1,8 @@
 "use client";
 
 import AdminDailyJewelleryQuiz from "./AdminDailyJewelleryQuiz";
+import RecruitmentDashboard from "./RecruitmentDashboard";
+import recruitmentStyles from "./Recruitment.module.css";
 import DailyJewelleryQuiz from "./DailyJewelleryQuiz";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { isHalfDay, leaveDayTypeLabel } from "@/lib/leaveDayType";
@@ -82,6 +84,7 @@ type Section =
   | "schemes"
   | "incentiveReports"
   | "dailyQuiz"
+  | "recruitment"
   | "assetHandover"
   | "changePassword";
 
@@ -406,6 +409,7 @@ function initialSection(user: User): Section {
   "notifications",
   "chat"
 ];
+  if (requested === "recruitment" && (user.role === "ADMIN" || user.role === "HR")) return requested;
   if (requested === "dailyQuiz" && (["ADMIN", "HR", "EMPLOYEE"].includes(user.role))) return requested;
   if (requested === "assetHandover" && user.role !== "EMPLOYEE") return requested;
   if (requested && common.includes(requested)) return requested;
@@ -414,6 +418,7 @@ function initialSection(user: User): Section {
 
 function hrSectionAllowed(section: Section, permissions: Record<string, string>) {
   if (section === "dailyQuiz") return true;
+  if (section === "recruitment") return true;
   if (section === "incentiveReports") return false;
   const enabled = (key: string) => permissions[key] === "true";
   const rules: Partial<Record<Section, boolean>> = {
@@ -1433,6 +1438,7 @@ const canManageReports =
     : [];
   const sectionTitles: Record<Section, string> = {
     dailyQuiz: "Daily Jewellery Quiz",
+    recruitment: "Recruitment & Interviews",
     assetHandover: "Asset Handover",
     dashboard: "Dashboard", employees: "Employees", add: "Add / Upload", leaves: "Leave Management", reminder: "Reminders", incentiveReports: "Incentive Reports",
     notifications: "Notifications", chat: "Chat", reset: "Reset Password", audit: "Audit Trail", loginHistory: "Login / Export",
@@ -1567,6 +1573,7 @@ floorTeam: "My Team",
         {isAdmin && showResetPassword && canResetPassword && <MenuItem panelIcons={isAdmin} label="Reset Password" icon="🔑" active={section === "reset"} onClick={() => goto("reset")} />}
         {isAdmin && showLoginExport && (canViewLoginHistory || canExportData) && <MenuItem panelIcons={isAdmin} label="Login / Export" icon="⇩" active={section === "loginHistory"} onClick={() => goto("loginHistory")} />}
         {(session.role === "ADMIN" || session.role === "HR") && <MenuItem panelIcons={isAdmin} label="Daily Jewellery Quiz" icon="💎" active={section === "dailyQuiz"} onClick={() => goto("dailyQuiz")} />}
+        {session.role === "ADMIN" && <div data-no-translate><MenuItem panelIcons={isAdmin} label="Recruitment & Interviews" icon={<DashboardIcon name="team" />} active={section === "recruitment"} onClick={() => goto("recruitment")} /></div>}
         {session.role === "ADMIN" && <MenuItem panelIcons={isAdmin} label="Incentive Reports" icon="₹" active={section === "incentiveReports"} onClick={() => goto("incentiveReports")} />}
         {isSuperAdmin && <MenuItem panelIcons={isAdmin} label="Permissions" icon="⚙" active={section === "permissions"} onClick={() => goto("permissions")} />}
         {isAdmin && showRecycleBin && canManageRecycleBin && <MenuItem panelIcons={isAdmin} label="Recycle Bin" icon="♻" active={section === "recycle"} onClick={() => goto("recycle")} />}
@@ -1617,8 +1624,10 @@ floorTeam: "My Team",
         {isHr && <div className={hrHeader.actions}>
           {showHelpTickets && <button className={`${hrHeader.action}${section === "helpTickets" ? ` ${hrHeader.active}` : ""}`} type="button" onClick={() => goto("helpTickets")}><span><DashboardIcon name="help" /></span><b>Help Tickets</b></button>}
           {showLeaveRequests && <button className={`${hrHeader.action}${section === "leaveRequests" ? ` ${hrHeader.active}` : ""}`} type="button" onClick={() => goto("leaveRequests")}><span><DashboardIcon name="leaf" /></span><b>Leave Requests</b></button>}
+          <button data-no-translate className={`${hrHeader.action}${section === "recruitment" ? ` ${hrHeader.active}` : ""}`} type="button" onClick={() => goto("recruitment")}><span><DashboardIcon name="team" /></span><b className={recruitmentStyles.headerTitle}>Recruitment &amp; Interviews</b><b className={recruitmentStyles.shortTitle}>Recruitment</b></button>
           {showEmployees && <button className={`${hrHeader.action}${section === "employees" ? ` ${hrHeader.active}` : ""}`} type="button" onClick={() => goto("employees")}><span><DashboardIcon name="team" /></span><b>Employees Details</b></button>}
         </div>}
+        {isHr && <button data-no-translate className={recruitmentStyles.mobileShortcut} type="button" onClick={() => goto("recruitment")}><DashboardIcon name="team" />Recruitment</button>}
         <button className={`official-duty-top-action${section === "officialDuty" ? " active" : ""}`} type="button" onClick={() => goto("officialDuty")}><span>{isAdmin ? <DashboardIcon name="duty" /> : "⌖"}</span><b>Official Duty</b></button>
         {showNotifications && <NotificationBell onOpen={() => goto("notifications")} />}
       </div>
@@ -1654,6 +1663,7 @@ floorTeam: "My Team",
         <select aria-label="Branch filter" value={filters.branch} onChange={e => setFilters({ ...filters, branch: e.target.value })}><option value="All">All Branches</option>{branches.map(b => <option key={b}>{b}</option>)}</select>
       </div>} /></section>}
       {section === "add" && isAdmin && showAddUpload && (canAddEmployee || canUploadLeaves) && <AddUploadCenter canAddEmployee={canAddEmployee} canUploadLeaves={canUploadLeaves} onEmployeeSaved={() => { loadEmployees(); setSection("employees"); }} />}
+      {section === "recruitment" && isAdmin && <RecruitmentDashboard employees={employees} onEmployeeSaved={() => { void loadEmployees(); }} renderEmployeeForm={canAddEmployee ? (initial, onSaved) => <EmployeeForm initialValues={initial} onSaved={onSaved} /> : undefined} />}
       {section === "leaveRequests" && showLeaveRequests && <LeaveRequests session={session} canReview={canReviewLeaveRequests} />}
       {section === "officialDuty" && <OfficialDutyPanel session={session} />}
 {section === "helpTickets" && showHelpTickets && (
@@ -1889,7 +1899,7 @@ function OfflineNotice({ onRetry }: { onRetry: () => void | Promise<void> }) {
   </div>;
 }
 
-function MenuItem(p: { label: string; icon: string; active: boolean; onClick: () => void; panelIcons?: boolean; mobileBottomDuplicate?: boolean }) {
+function MenuItem(p: { label: string; icon: React.ReactNode; active: boolean; onClick: () => void; panelIcons?: boolean; mobileBottomDuplicate?: boolean }) {
   return <button className={`${p.active ? "menu active" : "menu"}${p.mobileBottomDuplicate ? " mobile-bottom-duplicate" : ""}`} title={p.label} onClick={p.onClick}><span className="menu-icon">{navigationIcon(p.label, false, p.panelIcons) ? <DashboardIcon name={navigationIcon(p.label, false, p.panelIcons)!} /> : p.icon}</span><b className="menu-label">{p.label}</b><i className="menu-active-dot" /></button>;
 }
 
@@ -2481,7 +2491,7 @@ function AddUploadCenter({ canAddEmployee, canUploadLeaves, onEmployeeSaved }: {
   </>;
 }
 
-function EmployeeForm({ onSaved }: { onSaved: () => void }) {
+function EmployeeForm({ onSaved, initialValues }: { onSaved: (id?: string) => void; initialValues?: { name?: string; mobile?: string; dob?: string; designation?: string; department?: string; branch?: string } }) {
   const [form, setForm] = useState<any>({
   role: "EMPLOYEE",
   status: "ACTIVE",
@@ -2489,7 +2499,8 @@ function EmployeeForm({ onSaved }: { onSaved: () => void }) {
   branch: "",
   floor: "",
   isFloorManager: false,
-managerScope: ""
+managerScope: "",
+  ...(initialValues || {})
 });
   const [file, setFile] = useState<File | null>(null);
   const [bulk, setBulk] = useState<File | null>(null);
@@ -2500,14 +2511,14 @@ managerScope: ""
     e.preventDefault();
     setMsg("Saving employee...");
     try {
-      const data = await api("/api/employees", { method: "POST", body: JSON.stringify(form) });
+      const data = await api("/api/employees", { method: "POST", body: JSON.stringify(initialValues ? { ...form, role: "EMPLOYEE" } : form) });
       if (file) {
         const fd = new FormData();
         fd.append("photo", file);
         await api(`/api/employees/${data.employee.id}/photo`, { method: "POST", body: fd });
       }
       setMsg("Employee saved.");
-      onSaved();
+      onSaved(data.employee.id);
     } catch (e: any) { setMsg(e.message); }
   }
 
@@ -2539,17 +2550,17 @@ managerScope: ""
   const field = (k: string, label: string, type = "text") => <div><label>{label}</label><input type={type} value={form[k] || ""} onChange={e => setForm({ ...form, [k]: e.target.value })} /></div>;
 
   return <section className="panel"><h1>Add Employee</h1>
-    <UploadFormatDownload type="employees" />
+    {!initialValues && <><UploadFormatDownload type="employees" />
     <div className="bulk import-box">
       <input type="file" accept=".xlsx" onChange={e => { setBulk(e.target.files?.[0] || null); setPreview(null); }} />
       <button className="light" onClick={previewBulk}>Preview Excel</button>
       <button className="primary" onClick={uploadBulk} disabled={!preview}>Confirm Upload</button>
     </div>
-    {preview && <ImportPreview title="Employee Import Preview" data={preview} />}
+    {preview && <ImportPreview title="Employee Import Preview" data={preview} />}</>}
     <form className="employee-form" onSubmit={save}>
       <div><label>Employee ID (Unique Number)</label><input inputMode="numeric" pattern="[0-9]*" value={form.employeeCode || ""} onChange={e => setForm({ ...form, employeeCode: e.target.value.replace(/\D/g, "") })} /></div>
       {field("name", "Name")}{field("mobile", "Username / Mobile")}{field("password", "Password")}{field("dob", "Date of Birth", "date")}
-      <div><label>Role</label><select value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}><option>EMPLOYEE</option><option>HR</option><option>ADMIN</option></select></div>
+      <div><label>Role</label><select disabled={Boolean(initialValues)} value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}><option>EMPLOYEE</option><option>HR</option><option>ADMIN</option></select></div>
       {field("designation", "Designation")}{field("department", "Department")}
 <div>
   <label>Branch</label>

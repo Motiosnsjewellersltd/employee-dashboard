@@ -1,0 +1,16 @@
+const fs=require('fs'),path=require('path'),vm=require('vm'),ts=require('typescript'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..');let actor={role:'HR'},exists=true,stored=null;
+class RecruitmentError extends Error{constructor(message,status=400){super(message);this.status=status;}}
+const prisma={recruitmentCandidate:{findUnique:async()=>exists?{id:'candidate'}:null},recruitmentFile:{deleteMany:async()=>{},create:async({data})=>{stored=data;return{id:'file',...data}},findFirst:async({where})=>where.candidateId==='candidate'&&where.id==='file'?stored:null},$queryRaw:async()=>[]};prisma.$transaction=fn=>fn(prisma);
+const access={recruitmentSession:async()=>{if(!actor)throw new RecruitmentError('Sign in',401);if(!['ADMIN','HR'].includes(actor.role))throw new RecruitmentError('Forbidden',403);},recruitmentOk:data=>Response.json({ok:true,data}),recruitmentFailure:e=>Response.json({ok:false},{status:e.status||500})};
+function load(file){const module={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{module,exports:module.exports,require:n=>n==='@/lib/prisma'?{prisma}:n==='@/lib/recruitmentAccess'?access:{RecruitmentError},Response,Request,File,Buffer});return module.exports;}
+const post=load('app/api/recruitment/candidates/[id]/files/route.ts').POST,get=load('app/api/recruitment/candidates/[id]/files/[fileId]/route.ts').GET;
+function upload(file,kind='PHOTO',size=0){return{headers:new Headers(size?{'content-length':String(size)}:{}),formData:async()=>({get:k=>k==='file'?file:kind})};}
+(async()=>{const ctx={params:Promise.resolve({id:'candidate'})},photo=new File([Buffer.from([255,216,255,0])],'photo.jpg');
+actor=null;assert.equal((await post(upload(photo),ctx)).status,401);actor={role:'EMPLOYEE'};assert.equal((await post(upload(photo),ctx)).status,403);actor={role:'HR'};
+assert.equal((await post(upload(new File(['<svg/>'],'x.svg')),ctx)).status,400);assert.equal((await post(upload(photo,'PHOTO',5*1024*1024),ctx)).status,413);exists=false;assert.equal((await post(upload(photo),ctx)).status,404);exists=true;assert.equal((await post(upload(photo),ctx)).status,200);assert.equal(stored.fileType,'image/jpeg');
+assert.equal((await get(new Request('https://app.example/file'),{params:Promise.resolve({id:'other',fileId:'file'})})).status,404);
+// Bind a stored attachment to its candidate and inspect private response headers.
+prisma.recruitmentFile.findFirst=async({where})=>where.candidateId==='candidate'&&where.id==='file'?stored:null;
+const response=await get(new Request('https://app.example/file'),{params:Promise.resolve({id:'candidate',fileId:'file'})});assert.equal(response.status,200);assert(response.headers.get('cache-control').includes('no-store'));assert.equal(response.headers.get('x-content-type-options'),'nosniff');
+console.log('PASS: actual file routes: unauthorized/employee rejection, bad format and upload-size limits, missing candidate, private upload, candidate-bound download and no-store/nosniff headers. Database mocked; no live uploads.');})().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,0 +1,101 @@
+MOTISONS RECRUITMENT & INTERVIEWS
+
+WHERE TO OPEN
+HR: top header, alongside Leave Requests (Recruitment on compact/mobile screens).
+Admin: Tools > Recruitment & Interviews.
+Employees cannot open recruitment pages or APIs. All recruitment screens, forms and candidate messages are in English.
+
+WHAT IS INCLUDED
+Candidate dashboard with status cards, search, branch/department/status/interview-date filters, Today/Upcoming/Joining tabs and pagination.
+Add Candidate opens the application popup: personal information, reference, addresses, education, employment history, photo and resume, email and WhatsApp consent.
+Each candidate has Application, Interviews and Message History tabs; Edit, Print Application, Archive, Update Status and message preview.
+Schedule/reschedule interviews, record internal feedback, mark selection/joining status and confirm reporting details. Feedback is never included in candidate messages.
+After marking Joined, authorized HR/Admin may open the existing employee form with candidate details prefilled. Review employee code, joining date and all other required fields before saving. Creation is not automatic. Existing employee permissions still apply.
+Archive hides the candidate and cancels pending messages/reminders; it retains the application/history. It is not a permanent-delete operation.
+
+DATABASE: REQUIRED BEFORE USING THE NEW PAGE
+This patch adds seven recruitment tables only (the original five plus public-link and intake rate-counter tables). It does not reset, seed or rewrite existing employee/attendance/leave tables.
+Normal installation: APPLY_RECRUITMENT_UPDATE.cmd uses your existing local .env DATABASE_URL or DIRECT_URL to execute prisma/recruitment.sql.
+If the database connection is available only in Vercel: open your database SQL editor, run the entire prisma/recruitment.sql once, then run:
+  call APPLY_RECRUITMENT_UPDATE.cmd --schema-applied
+The SQL is repeatable on a database already using these exact recruitment tables. Do not use prisma db push or reset as a substitute for this patch.
+Never put passwords/API keys in WhatsApp, screenshots, GitHub or this chat. The ZIP contains no credentials.
+Photo: JPG/PNG, resume: PDF/DOCX; maximum 3 MB per attachment. Files are stored in the database and available only to signed-in HR/Admin; there are no public file URLs. One photo and one resume per candidate; uploading the same kind replaces that attachment. Include these tables/files in normal database backups.
+
+EMAIL: NEW SENDER SETUP REQUIRED
+1. Create a Resend account and verify a company-owned sending domain using the DNS records Resend provides.
+2. Create an API key restricted to sending email and choose an authorized sender such as Motisons HR <hr@your-verified-domain>.
+3. In Vercel > Project > Settings > Environment Variables, add to Production:
+   RECRUITMENT_RESEND_API_KEY = your private Resend sending key
+   RECRUITMENT_EMAIL_FROM = Motisons HR <your verified sender address>
+4. Redeploy. Test with a consenting internal test candidate before sending to real candidates.
+Email service charges/limits follow your provider plan. This patch does not provision an account or verify DNS for you.
+Official email API: https://resend.com/docs/api-reference/emails/send-email
+
+WHATSAPP: REUSE EXISTING WATI ACCOUNT
+Existing WATI_API_BASE_URL and WATI_API_TOKEN are reused, without changing the password-reset implementation.
+Recruitment needs its own approved English WhatsApp utility templates; existing password-reset templates must not be used for recruitment.
+Request approval in WATI for each relevant recruitment update. Template approval and category are determined by the provider. Use exactly these named parameters, in this static message layout:
+
+Hello {{candidate_name}},
+
+{{recruitment_update}}
+
+HR Team
+Motisons Jewellers
+
+The code sends candidate_name and recruitment_update; approved template text/parameter names must match. The update includes the position and interview/reporting date, time, location/contact and mode where applicable. Do not add private interview feedback to a template.
+Set RECRUITMENT_WATI_TEMPLATES in Vercel Production to JSON mapping the event names to your actual approved WATI template names. Example only (replace every template name with an approved name):
+{"RECEIVED":"motisons_application_received","SCHEDULED":"motisons_interview_scheduled","RESCHEDULED":"motisons_interview_rescheduled","INTERVIEWED":"motisons_interview_completed","NEXT_ROUND":"motisons_next_round","ON_HOLD":"motisons_application_on_hold","SELECTED":"motisons_candidate_selected","REJECTED":"motisons_application_update","JOINING_PENDING":"motisons_joining_pending","JOINING_CONFIRMED":"motisons_joining_confirmed","JOINED":"motisons_joined","CANCELLED":"motisons_recruitment_cancelled","REMINDER_24H":"motisons_interview_reminder","REMINDER_2H":"motisons_interview_reminder"}
+The same approved template can be mapped to more than one event only if its approved wording supports both. Redeploy after setting env variables. Test one real approved template with a consenting internal test candidate first. WhatsApp charges and eligibility follow WATI/Meta rules.
+
+HOW MESSAGES ARE SENT
+New application: review confirmation, consent and channels, then save. The server attempts queued confirmation messages after saving.
+Status update: choose the new status and channels, enter required interview/reporting details, open Message Preview, then Confirm & Update. Saving/status and message records are committed together, followed by a send attempt.
+Consent is separate per channel; no email/WhatsApp is queued without the candidate's consent. Record consent truthfully.
+Missing provider settings/templates: Message History shows Setup required, not Sent. After setup, eligible unexpired pending updates are processed by the scheduler or Check Messages & Reminders.
+Queued general updates expire after seven days; appointment-related updates expire when the interview/reporting time arrives. A newer status or reschedule cancels older queued updates. A change in contact/consent blocks old queued sends. Messages already accepted by a provider cannot be recalled.
+
+AUTOMATIC INTERVIEW REMINDERS
+A new GitHub Actions workflow, Recruitment interview reminders, checks approximately every 15 minutes on main. GitHub scheduling can be delayed; it is not an exact-minute guarantee.
+It authenticates with a short-lived GitHub OIDC token; no shared cron password is needed. The repository/workflow/branch are restricted in code.
+Reminder windows: one reminder in the 24-hour window (more than 2 hours remaining) and one in the final 2-hour window; if an interview is scheduled within 2 hours, only the 2-hour reminder applies. It never sends after the interview time, after archive or after leaving Scheduled/Next Round.
+Rescheduling cancels old queued reminders and creates a new interview record with its own reminder keys.
+GitHub > Actions > Recruitment interview reminders > latest run should be green. Open the job log for processed/remaining counts; logs contain no candidate contacts or message bodies. Manual Run workflow is also available. The page's Check Messages & Reminders button is a safe manual queue check, not a forced duplicate send.
+Existing leave/quiz reminder workflows remain unchanged.
+
+READ MESSAGE HISTORY ACCURATELY
+Queued: waiting for processing.
+Setup required: configure sender or approved template.
+Processing: send in progress.
+Accepted: provider accepted the request; phone/email delivery and reading are NOT confirmed. No delivery webhook is included in this version.
+Failed: provider clearly rejected the request. Correct the configuration/contact/template, then Retry if appropriate.
+Unknown: timeout/uncertain response. Check Resend/WATI history first; this state is not automatically resent to avoid duplicates.
+Cancelled: expired, superseded, archived or contact/consent changed.
+Reminder creation/queueing does not mean phone delivery. Check the per-channel result.
+
+FIRST CHECK AFTER DEPLOYMENT
+1. Verify Vercel deployment is Ready and the recruitment workflow succeeds.
+2. Sign in as HR: confirm the top shortcut. Sign in as Admin: confirm Tools entry. An ordinary employee must not get access.
+3. Create a fictional internal test candidate with your authorized test contact and real consent.
+4. Review/save application, schedule a future interview, inspect the preview and Message History.
+5. Enable providers only after setup, then verify receipt on your own email/phone. No real delivery was performed during development checks.
+
+Only recruitment, its navigation/prefill integration and candidate-page exclusions from the existing install prompt/service-worker cache are changed. Firebase/APK/PF work is not included. Existing profile joining-month visibility is preserved.
+
+CANDIDATE SELF-APPLICATION: ONE PERMANENT QR
+HR and Admin both have full recruitment management access, including the Application QR / Link button next to Add Candidate. There is no Admin-only restriction on this feature.
+1. Open Recruitment & Interviews > Application QR / Link > Create QR & Link.
+2. Download QR to print at reception, or Copy Link to share. Preview Form opens the candidate view.
+3. There is ONE permanent QR and application link for all candidates. Creating/opening it again reuses the same link. Closing and reopening applications keeps that QR unchanged. There is no rotate/replace action.
+4. Candidates scan/open the link without employee login, fill the English application, review it and submit it. They receive an application reference on the success screen. The same submission is saved once even if the network retries.
+5. Photo and resume are optional; together they must be under 3 MB on the public form. JPG/PNG photo and PDF/DOCX resume are supported. Files and the application are committed together.
+6. Candidate consent controls confirmation emails/WhatsApp; the existing provider setup requirements above still apply. The success screen confirms application receipt, not message delivery or employment.
+7. Open/refresh the recruitment list to see the new Received application. Candidate details show Created by Candidate Self-Application, and the original form is retained. HR/Admin can edit, interview, update status, view message history and archive it.
+8. Close Applications disables new submissions from the same QR. Reopen Applications enables the SAME printed QR again. Applications already received remain available to HR/Admin.
+The QR is generated locally using vendored qrcode-generator 2.0.4 (MIT license retained), with no third-party QR website. The downloaded SVG includes the existing public/motisons-logo.png company logo. Open the SVG in a browser to print it.
+Candidates cannot list/read other applications, access candidate attachments, change recruitment status, create employees, or open HR/Admin management endpoints. The public page has no employee-login or install-app requirement.
+Persistent public-submission limits: 12 new applications per network address/hour, 3 per mobile/day, 300 per shared link/day. Repeated retries of the same request do not consume a new application. Network/mobile counters are hashed and automatically expire; no raw address is stored in those counters. For a shared reception Wi-Fi network, HR can still enter additional applications through the signed-in Add Candidate form.
+The public link does not verify identity or ownership of a mobile number; HR must review candidate-provided details. No OTP or candidate account has been added.
+The public page is excluded from employee-app install prompts and from new service-worker cache entries. It has noindex/no-referrer metadata; keep sharing the actual URL from the QR popup, not a screenshot preview.
+The live QR must be created AFTER the database update and deployment. Preview screenshots use sample data and are not a live application link.
