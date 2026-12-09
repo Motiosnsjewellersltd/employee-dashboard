@@ -11,8 +11,9 @@ export async function submitRecruitmentIntake(token:string,body:any,files:{photo
  const link=await recruitmentActiveLink(token),requestId=recruitmentText(body.requestId,80,true);if(!/^[a-zA-Z0-9-]{16,80}$/.test(requestId))throw new RecruitmentError('Invalid application. Please reopen the form.');
  if(body.website)throw new RecruitmentError('Application could not be submitted.');
  if(!files.photo?.size)throw new RecruitmentError("Take a live photo before submitting your application.");
+ if(!files.resume?.size)throw new RecruitmentError("Attach your resume before submitting your application.");
  const positions=await recruitmentDesignations();if(!positions.includes(String(body.position||"")))throw new RecruitmentError("Choose a post from the available designations.");
- const input=recruitmentApplication({...body,branch:"",referenceEmployeeId:"",landline:"",applicationDate:recruitmentDay()}),size=(files.photo?.size||0)+(files.resume?.size||0);if(size>3*1024*1024)throw new RecruitmentError('Photo and resume together must be smaller than 3 MB.',413);
+ const input=recruitmentApplication({...body,department:"",branch:"",referenceEmployeeId:"",landline:"",applicationDate:recruitmentDay()}),size=(files.photo?.size||0)+(files.resume?.size||0);if(size>3*1024*1024)throw new RecruitmentError('Photo and resume together must be smaller than 3 MB.',413);
  const attachments:Awaited<ReturnType<typeof recruitmentFileData>>[]=[];if(files.photo?.size)attachments.push(await recruitmentFileData(files.photo,'PHOTO'));if(files.resume?.size)attachments.push(await recruitmentFileData(files.resume,'RESUME'));
  const number=`CAN-${new Date().getFullYear()}-${createHash('sha256').update('intake:'+link.id+':'+requestId).digest('hex').slice(0,16).toUpperCase()}`;let eventId='';
  const result=await prisma.$transaction(async tx=>{
