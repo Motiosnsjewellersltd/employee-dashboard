@@ -1,0 +1,34 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const root=path.resolve(__dirname,'..');
+function loadTs(file){const module={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{module,exports:module.exports,Date,Intl,Set});return module.exports;}
+const policy=loadTs('lib/profileMonthVisibility.ts'),access=loadTs('lib/attendanceCalendarAccess.ts');
+for(const doj of ['15/07/2026','31/07/2026','01-07-2026','2026-07-15','2026-07-15T00:00:00.000Z']){
+ assert(!policy.isProfileMonthSinceJoining('06/2026',doj));assert(policy.isProfileMonthSinceJoining('07/2026',doj));assert(policy.isProfileMonthSinceJoining('08/2026',doj));
+}
+for(const doj of [null,undefined,'','bad','31/02/2026','00/07/2026'])assert(policy.isProfileMonthSinceJoining('04/2026',doj),'missing or invalid DOJ preserves old display');
+assert(policy.isProfileMonthSinceJoining('02/2024','29/02/2024'));assert(!policy.isProfileMonthSinceJoining('12/2026','01/01/2027'));
+assert.equal(access.isAttendanceMonthAvailable('03/2026'),false);assert(access.isAttendanceMonthAvailable('04/2026'));
+const source=fs.readFileSync(path.join(root,'app/components/DashboardApp.tsx'),'utf8'),ast=ts.createSourceFile('DashboardApp.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let actual;function find(node){if(ts.isFunctionDeclaration(node)&&node.name?.text==='ProfileContent')actual=node.getText(ast);ts.forEachChild(node,find);}find(ast);assert(actual);
+const fixedNow=Date.parse('2026-12-09T12:00:00Z');class FixedDate extends Date{constructor(...args){super(...(args.length?args:[fixedNow]));}static now(){return fixedNow;}}
+const user={id:'employee',name:'Test Employee',role:'EMPLOYEE',doj:'15/07/2026'};
+const leaves={records:[{id:'old',monthYear:'01/2024',leave:1},{id:'pre',monthYear:'05/2026',leave:1},{id:'dec',monthYear:'12/2026',leave:2},{id:'jul',monthYear:'07/2026',leave:0},{id:'aug',monthYear:'08/2026',leave:1}],balance:{financialYear:'2026-27',earned:6,used:3,currentBalance:3,rows:Array.from({length:9},(_,i)=>({monthYear:`${String(i+4).padStart(2,'0')}/2026`,earned:i<6?0:2,used:i===3?1:0,balance:i+1}))},yearwise:{}};
+const initial=JSON.stringify(leaves),Calendar=({monthYear})=>React.createElement('button',{'data-calendar':monthYear},monthYear);
+function harness(){const module={exports:{}};let states=[],slot=0;
+ const useState=value=>{const i=slot++;if(!(i in states))states[i]=value;return[states[i],value=>states[i]=typeof value==='function'?value(states[i]):value]};
+ const code=ts.transpileModule(actual+'\nmodule.exports=ProfileContent;',{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ vm.runInNewContext(code,{module,exports:module.exports,require,Date:FixedDate,Intl,Set,Number,React,useState,useEffect:()=>{},...policy,...access,profileMonths:{expanded:'expanded',heading:'heading',yearPicker:'yearPicker'},avatar:()=>null,totalWorkingPeriod:()=>'',Info:()=>null,EmployeeNotes:()=>null,AssetHandover:()=>null,FourDotsLoader:()=>null,DashboardIcon:()=>null,MonthlyAttendanceCalendar:Calendar,api:async()=>({history:[]})});
+ return props=>{slot=0;return module.exports({...{user,viewer:user,leaves,loading:false,showProfileLeaveData:true},...props})};}
+function nodes(tree,out=[]){if(React.isValidElement(tree)){out.push(tree);React.Children.forEach(tree.props.children,child=>nodes(child,out));}return out;}
+function table(tree,cls){return nodes(tree).find(n=>n.type==='div'&&n.props.className?.split(' ').includes(cls));}
+function months(tree){return nodes(tree).filter(n=>n.type===Calendar).map(n=>n.props.monthYear);}
+let render=harness(),tree=render();const upper=table(tree,'leave-balance-table');assert(upper.props.className.includes('expanded'));assert.deepEqual(months(upper),['07/2026','08/2026','09/2026','10/2026','11/2026','12/2026']);assert.deepEqual(months(table(tree,'monthwise-leave-table')),['07/2026','08/2026','12/2026']);
+// The joining month remains visible during probation and retains the server's earned=0.
+const july=nodes(upper).find(n=>n.type==='tr'&&n.key==='07/2026');assert.equal(React.Children.toArray(july.props.children)[1].props.children,0);assert.equal(React.Children.toArray(july.props.children)[0].props.style,undefined,'highlight must use original previous balance, not the filtered index');
+const html=renderToStaticMarkup(tree);assert(html.includes('2026-27'));assert(html.includes('Current Balance till Month'));assert(html.includes('aria-label="Monthwise Leaves year"'));
+for(const role of ['ADMIN','HR']){tree=render({viewer:{id:'reviewer',role}});assert.equal(months(table(tree,'leave-balance-table')).length,9);assert(!table(tree,'leave-balance-table').props.className.includes('expanded'));assert.equal(nodes(tree).filter(n=>n.type==='select').length,0);assert(renderToStaticMarkup(tree).includes('01/2024'));}
+// Older post-joining history stays accessible by year; selection must not leak between profiles.
+render=harness();const older={...user,doj:'15/06/2024'},history={...leaves,records:[{id:'before',monthYear:'05/2024',leave:1},{id:'b',monthYear:'12/2024',leave:1},{id:'a',monthYear:'07/2024',leave:2},{id:'now',monthYear:'07/2026',leave:1}]};tree=render({user:older,leaves:history});let select=nodes(tree).find(n=>n.type==='select');assert.equal(select.props.value,'2026');select.props.onChange({target:{value:'2024'}});tree=render({user:older,leaves:history});assert.deepEqual(nodes(table(tree,'monthwise-leave-table')).filter(n=>n.type==='tr'&&n.key).map(n=>n.key),['a','b']);tree=render({user:{...older,id:'other'},viewer:{...older,id:'other'},leaves:history});assert.equal(nodes(tree).find(n=>n.type==='select').props.value,'2026');
+render=harness();tree=render({showProfileLeaveData:false});assert(!table(tree,'leave-balance-table'));assert(months(tree).every(m=>policy.profileMonthKey(m)>=policy.profileMonthKey('07/2026')));assert.equal(months(tree)[0],'07/2026');tree=render({user:{...user,doj:'01/01/2027'},showProfileLeaveData:false});assert.equal(months(tree).length,0);
+assert.equal(JSON.stringify(leaves),initial,'display must not mutate server records or balance');
+if (process.env.PROFILE_MONTH_FIXTURE) fs.writeFileSync(process.env.PROFILE_MONTH_FIXTURE,renderToStaticMarkup(harness()()));
+console.log('PASS: actual profile renders and year selection; July join/probation visibility; pre-joining rows hidden in both tables and attendance fallback; full original Admin/HR view; historical year access; profile-switch reset; unchanged balances/highlight/indexes and April 2026 calendar boundary; date-format/leap/missing-date handling.');

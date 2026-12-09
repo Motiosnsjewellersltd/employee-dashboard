@@ -23,6 +23,8 @@ import BranchAvailability from "./BranchAvailability";
 import AssetHandover from "./AssetHandover";
 import hrHeader from "./HrHeaderActions.module.css";
 import { attendanceCalendarMonths, canViewAttendanceCalendar } from "@/lib/attendanceCalendarAccess";
+import { isProfileMonthSinceJoining, profileMonthKey } from "@/lib/profileMonthVisibility";
+import profileMonths from "./ProfileMonthTables.module.css";
 
 type User = {
   id: string;
@@ -3140,8 +3142,21 @@ function ProfileContent({
   assetEmployees?: User[];
 }) {
   const [employmentHistory, setEmploymentHistory] = useState<any[]>([]);
+  const [leaveYearSelection, setLeaveYearSelection] = useState({ employeeId: "", year: "" });
+  const ownEmployeeProfile = viewer.role === "EMPLOYEE" && viewer.id === user.id;
+  const visibleMonth = (monthYear: string) => !ownEmployeeProfile || isProfileMonthSinceJoining(monthYear, user.doj);
+  // Retain original row indexes so the existing balance/overuse calculation is untouched.
+  const visibleBalanceRows = (leaves?.balance.rows || []).map((row, index) => ({ row, index })).filter(({ row }) => visibleMonth(row.monthYear));
+  const visibleLeaveRecords = (leaves?.records || []).filter(row => visibleMonth(row.monthYear));
+  const leaveYears = [...new Set(visibleLeaveRecords.map(row => row.monthYear.split("/")[1]).filter(Boolean))].sort((a, b) => Number(b) - Number(a));
+  const currentLeaveYear = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", year: "numeric" }).format(new Date());
+  const defaultLeaveYear = leaveYears.includes(currentLeaveYear) ? currentLeaveYear : leaveYears[0] || "";
+  const selectedLeaveYear = leaveYearSelection.employeeId === user.id && leaveYears.includes(leaveYearSelection.year) ? leaveYearSelection.year : defaultLeaveYear;
+  const monthwiseRecords = ownEmployeeProfile
+    ? visibleLeaveRecords.filter(row => row.monthYear.split("/")[1] === selectedLeaveYear).sort((a, b) => (profileMonthKey(a.monthYear) || 0) - (profileMonthKey(b.monthYear) || 0))
+    : visibleLeaveRecords;
   const attendanceMonths = viewer.role === "EMPLOYEE" && canViewAttendanceCalendar(viewer, user)
-    ? attendanceCalendarMonths().filter(monthYear => !showProfileLeaveData ||
+    ? attendanceCalendarMonths().filter(visibleMonth).filter(monthYear => !showProfileLeaveData ||
       !leaves?.balance.rows.some(row => row.monthYear === monthYear) && !leaves?.records.some(row => row.monthYear === monthYear))
     : [];
 
@@ -3200,14 +3215,14 @@ function ProfileContent({
       {loading && <div className="profile-loading"><FourDotsLoader label="Loading profile…" /></div>}
       {leaves && <>
         <div className="cards small"><div className="stat"><span>Financial Year</span><b>{leaves.balance.financialYear}</b></div><div className="stat"><span>Earned Till Current Month</span><b>{leaves.balance.earned}</b></div><div className="stat"><span>Used Leaves till Last Month</span><b>{leaves.balance.used}</b></div><div className="stat" style={{ borderColor: "#b9e4cd" }}><span>Current Balance till Month</span><b className="green">{leaves.balance.currentBalance}</b></div></div>
-        {leaves.balance.rows.length > 0 && <div className="mobile-cards-table leave-balance-table"><table><thead><tr><th>Month/Year</th><th>Earned</th><th>Used</th><th>Balance</th></tr></thead><tbody>{leaves.balance.rows.map((r, index) => {
+        {visibleBalanceRows.length > 0 && <div className={`mobile-cards-table leave-balance-table${ownEmployeeProfile ? ` ${profileMonths.expanded}` : ""}`}><table><thead><tr><th>Month/Year</th><th>Earned</th><th>Used</th><th>Balance</th></tr></thead><tbody>{visibleBalanceRows.map(({ row: r, index }) => {
           const previousBalance = index > 0 ? Number(leaves.balance.rows[index - 1]?.balance || 0) : 0;
           const availableThisMonth = previousBalance + Number(r.earned || 0);
           const isOverused = Number(r.used || 0) > availableThisMonth;
           const overuseCellStyle = isOverused ? { backgroundColor: "#fff8d8" } : undefined;
           return <tr key={r.monthYear}><td style={overuseCellStyle} data-label="Month/Year">{canViewAttendanceCalendar(viewer, user, r.monthYear) ? <MonthlyAttendanceCalendar employee={user} monthYear={r.monthYear} /> : r.monthYear}</td><td style={overuseCellStyle} data-label="Earned">{r.earned}</td><td style={overuseCellStyle} data-label="Used">{r.used}</td><td style={overuseCellStyle} data-label="Balance" className="green">{r.balance}</td></tr>;
         })}</tbody></table></div>}
-        {leaves.records.length > 0 && <><h2 className="print-exclude"><DashboardIcon name="leaf" /> Monthwise Leaves</h2><div className="mobile-cards-table monthwise-leave-table print-exclude"><table><thead><tr><th>Month/Year</th><th>Leave</th><th>Reason / Remark</th></tr></thead><tbody>{leaves.records.map(r => <tr key={r.id}><td data-label="Month/Year">{canViewAttendanceCalendar(viewer, user, r.monthYear) ? <MonthlyAttendanceCalendar employee={user} monthYear={r.monthYear} /> : r.monthYear}</td><td data-label="Leave">{r.leave}</td><td data-label="Reason / Remark">{r.reason || "-"}</td></tr>)}</tbody></table></div></>}
+        {visibleLeaveRecords.length > 0 && <>{ownEmployeeProfile ? <div className={`${profileMonths.heading} print-exclude`}><h2><DashboardIcon name="leaf" /> Monthwise Leaves</h2><label className={profileMonths.yearPicker}>Year<select aria-label="Monthwise Leaves year" value={selectedLeaveYear} onChange={event => setLeaveYearSelection({ employeeId: user.id, year: event.target.value })}>{leaveYears.map(year => <option key={year} value={year}>{year}</option>)}</select></label></div> : <h2 className="print-exclude"><DashboardIcon name="leaf" /> Monthwise Leaves</h2>}<div className="mobile-cards-table monthwise-leave-table print-exclude"><table><thead><tr><th>Month/Year</th><th>Leave</th><th>Reason / Remark</th></tr></thead><tbody>{monthwiseRecords.map(r => <tr key={r.id}><td data-label="Month/Year">{canViewAttendanceCalendar(viewer, user, r.monthYear) ? <MonthlyAttendanceCalendar employee={user} monthYear={r.monthYear} /> : r.monthYear}</td><td data-label="Leave">{r.leave}</td><td data-label="Reason / Remark">{r.reason || "-"}</td></tr>)}</tbody></table></div></>}
       </>}
     </>}
   </div>;
