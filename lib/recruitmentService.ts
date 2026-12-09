@@ -21,6 +21,7 @@ export async function updateRecruitmentCandidate(id:string,body:any,actor:{id:st
   if(!current||current.deletedAt)throw new RecruitmentError("Candidate not found.",404);
   if(!Number.isInteger(body.version)||body.version!==current.version)throw new RecruitmentError("This candidate was updated elsewhere. Refresh before saving.",409);
   if(body.action==="EDIT"){const values=recruitmentApplication(body);return tx.recruitmentCandidate.update({where:{id},data:{...values,profile:{...(current.profile as Record<string,any>),...values.profile},version:{increment:1}}});}
+  if(body.action==="ASSIGN_BRANCH"){const branch=recruitmentText(body.branch,80,true);return tx.recruitmentCandidate.update({where:{id},data:{branch,version:{increment:1}}});}
   if(body.action==="ARCHIVE"){
    await tx.recruitmentInterview.updateMany({where:{candidateId:id,cancelledAt:null},data:{cancelledAt:new Date()}});
    await tx.recruitmentDelivery.updateMany({where:{event:{candidateId:id},status:{in:["QUEUED","SETUP_REQUIRED","FAILED"]}},data:{status:"CANCELLED",detail:"Candidate archived."}});
