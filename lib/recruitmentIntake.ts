@@ -1,3 +1,4 @@
+import {allocateRecruitmentNumber,lockRecruitmentNumber,recruitmentDisplayNumber} from '@/lib/recruitmentNumber';
 import { createHash,randomBytes,createHmac } from "node:crypto";
 import { prisma } from "./prisma";
 import { RecruitmentError,recruitmentApplication,recruitmentDay,recruitmentText } from "./recruitmentPolicy";
@@ -20,12 +21,13 @@ export async function submitRecruitmentIntake(token:string,body:any,files:{photo
  const result=await prisma.$transaction(async tx=>{
   await tx.$queryRaw`SELECT "id" FROM "RecruitmentIntakeLink" WHERE "id" = ${link.id} FOR UPDATE`;
   const current=await tx.recruitmentIntakeLink.findUnique({where:{id:link.id}});if(!current?.active)throw new RecruitmentError('This application link has closed. Please contact HR.',410);
-  const old=await tx.recruitmentCandidate.findUnique({where:{applicationNumber:number}});if(old)return{applicationNumber:old.applicationNumber,trackingPath:recruitmentTrackingPath(old.id)};
+  await lockRecruitmentNumber(tx);
+  const old=await tx.recruitmentCandidate.findUnique({where:{applicationNumber:number}});if(old)return{applicationNumber:recruitmentDisplayNumber(old),trackingPath:recruitmentTrackingPath(old.id)};
   const hour=Math.floor(Date.now()/3600000),day=recruitmentDay(),ipKey=createHmac('sha256',link.token).update(ip||'unknown').digest('hex'),mobileKey=createHmac('sha256',link.token).update(input.mobile).digest('hex');
   for(const [key,max]of [[`ip:${ipKey}:${hour}`,12],[`mobile:${mobileKey}:${day}`,3],[`link:${link.id}:${day}`,300]]as const){const id=key;const row=await tx.recruitmentIntakeLimit.findUnique({where:{id}});if((row?.count||0)>=max)throw new RecruitmentError('Too many applications. Please contact HR or try again later.',429);await tx.recruitmentIntakeLimit.upsert({where:{id},create:{id,count:1,expiresAt:new Date(Date.now()+2*86400000)},update:{count:{increment:1}}});}
   await tx.recruitmentIntakeLimit.deleteMany({where:{expiresAt:{lt:new Date()}}});
-  const candidate=await tx.recruitmentCandidate.create({data:{...input,profile:{...input.profile,intakeSource:'Candidate QR / Link'},applicationNumber:number,createdById:'intake:'+link.id,createdByName:'Candidate Self-Application',files:{create:attachments}}});
+  const candidate=await tx.recruitmentCandidate.create({data:{...input,profile:{...input.profile,intakeSource:'Candidate QR / Link'},applicationNumber:number,publicApplicationNumber:await allocateRecruitmentNumber(tx),createdById:'intake:'+link.id,createdByName:'Candidate Self-Application',files:{create:attachments}}});
   const event=await queueRecruitmentEvent(tx,candidate,'RECEIVED',`created:${candidate.id}`,'Candidate Self-Application',{email:input.emailConsent,whatsapp:input.whatsappConsent});eventId=event.id;
-  return{applicationNumber:candidate.applicationNumber,trackingPath:recruitmentTrackingPath(candidate.id)};
+  return{applicationNumber:recruitmentDisplayNumber(candidate),trackingPath:recruitmentTrackingPath(candidate.id)};
  });if(eventId)await dispatchRecruitmentMessages(eventId).catch(()=>null);return result;
 }

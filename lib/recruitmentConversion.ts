@@ -1,3 +1,4 @@
+import {recruitmentDisplayNumber} from '@/lib/recruitmentNumber';
 import {hash as hashPassword} from 'bcryptjs';
 import {prisma} from '@/lib/prisma';
 import {RecruitmentError,recruitmentDate,recruitmentText} from '@/lib/recruitmentPolicy';
@@ -24,7 +25,7 @@ export async function convertRecruitmentCandidate(id:string,body:any,actor:{id:s
   const profile=c.profile as any,photo=c.files.find(f=>f.kind==='PHOTO'),resume=c.files.find(f=>f.kind==='RESUME'),joined=new Date(doj+'T00:00:00Z');
   const employee=await tx.employee.create({data:{name:recruitmentText(body.name,160,true),mobile,employeeCode:code||null,role:'EMPLOYEE',status:'ACTIVE',password:hash,mustChangePassword:true,designation:recruitmentText(body.designation||c.position,120,true),department,branch,floor:floor||null,isFloorManager:Boolean(body.isFloorManager),managerScope:scope,dob:new Date(recruitmentDate(body.dob||profile.dob,true)+'T00:00:00Z'),doj:joined,...(photo?{photoUrl:`data:${photo.fileType};base64,${Buffer.from(photo.fileData).toString('base64')}`}:{})}});
   // Employee has no email/address/education columns: retain the complete application in profile notes.
-  await tx.employeeNote.create({data:{employeeId:employee.id,note:`Recruitment Application — ${c.applicationNumber}\nEmail: ${c.email||''}\n${JSON.stringify(profile,null,2)}`,createdById:actor.id,createdByName:actor.name,createdByRole:actor.role as 'ADMIN'|'HR'}});
+  await tx.employeeNote.create({data:{employeeId:employee.id,note:`Recruitment Application — ${recruitmentDisplayNumber(c)}\nEmail: ${c.email||''}\n${JSON.stringify(profile,null,2)}`,createdById:actor.id,createdByName:actor.name,createdByRole:actor.role as 'ADMIN'|'HR'}});
   if(resume)await tx.employeeReport.create({data:{employeeId:employee.id,title:'Recruitment Resume',fromDate:joined,toDate:joined,fileName:resume.fileName,fileType:resume.fileType,fileSize:resume.fileSize,fileData:resume.fileData,uploadedById:actor.id}});
   await tx.recruitmentCandidate.update({where:{id},data:{employeeId:employee.id,version:{increment:1}}});
   return employee;

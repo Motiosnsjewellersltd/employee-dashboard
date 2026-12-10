@@ -1,24 +1,27 @@
+import {recruitmentDisplayNumber} from '@/lib/recruitmentNumber';
+import {normalizeRecruitmentTrackingLinks} from '@/lib/recruitmentPublicUrl';
 import { prisma } from "@/lib/prisma";
 import {recruitmentTrackingUrl} from '@/lib/recruitmentTracking';
 import { recruitmentMessage } from "@/lib/recruitmentPolicy";
 export function recruitmentConnections(){return{email:Boolean(process.env.RECRUITMENT_RESEND_API_KEY&&process.env.RECRUITMENT_EMAIL_FROM),whatsapp:Boolean(process.env.WATI_API_BASE_URL&&process.env.WATI_API_TOKEN&&process.env.RECRUITMENT_WATI_TEMPLATES)};}
 export async function queueRecruitmentEvent(tx:any,candidate:any,kind:string,key:string,actorName:string,channels:{email?:boolean;whatsapp?:boolean},interview?:any){
- const message=recruitmentMessage(candidate,kind,interview);message.body=message.body.replace('\n\nHR Team',`\nTrack your application status: ${recruitmentTrackingUrl(candidate.id)}\n\nHR Team`);
+ const message=recruitmentMessage({...candidate,applicationNumber:recruitmentDisplayNumber(candidate)},kind,interview);message.body=message.body.replace('\n\nHR Team',`\nTrack your application status: ${recruitmentTrackingUrl(candidate.id)}\n\nHR Team`);
  const expiresAt=interview?new Date(interview.scheduledAt):new Date(Date.now()+7*86400000);
  const event=await tx.recruitmentEvent.upsert({where:{dedupeKey:key},update:{},create:{candidateId:candidate.id,dedupeKey:key,kind,status:candidate.status,...message,toEmail:candidate.email,toMobile:candidate.mobile,expiresAt,actorName,deliveries:{create:[...(channels.email&&candidate.emailConsent&&candidate.email?[{channel:"EMAIL"}]:[]),...(channels.whatsapp&&candidate.whatsappConsent?[{channel:"WHATSAPP"}]:[])]}}});return event;
 }
-function watiTemplate(kind:string){try{const templates=JSON.parse(process.env.RECRUITMENT_WATI_TEMPLATES||"{}");const name=templates[kind];return typeof name==="string"&&/^[a-z0-9_]{1,100}$/.test(name)?name:null;}catch{return null;}}
+function watiTemplate(kind:string){try{const templates=JSON.parse(process.env.RECRUITMENT_WATI_TEMPLATES||"{}");const name=templates[kind]||(kind==="TRACKING_LINK"?templates.RECEIVED:null);return typeof name==="string"&&/^[a-z0-9_]{1,100}$/.test(name)?name:null;}catch{return null;}}
 async function transport(row:any){
+ const body=normalizeRecruitmentTrackingLinks(row.event.body);
  if(row.channel==="EMAIL"){
   if(!process.env.RECRUITMENT_RESEND_API_KEY||!process.env.RECRUITMENT_EMAIL_FROM)return{status:"SETUP_REQUIRED",detail:"Configure the recruitment email sender."};
-  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:`Bearer ${process.env.RECRUITMENT_RESEND_API_KEY}`,"Content-Type":"application/json","Idempotency-Key":`recruitment-${row.id}`},body:JSON.stringify({from:process.env.RECRUITMENT_EMAIL_FROM,to:[row.event.toEmail],subject:row.event.subject,text:row.event.body}),signal:AbortSignal.timeout(8000)});
+  const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:`Bearer ${process.env.RECRUITMENT_RESEND_API_KEY}`,"Content-Type":"application/json","Idempotency-Key":`recruitment-${row.id}`},body:JSON.stringify({from:process.env.RECRUITMENT_EMAIL_FROM,to:[row.event.toEmail],subject:row.event.subject,text:body}),signal:AbortSignal.timeout(8000)});
   const data=await response.json().catch(()=>null);if(response.ok&&typeof data?.id==="string")return{status:"ACCEPTED",providerId:data.id.slice(0,200),detail:"Accepted by email provider; delivery is not confirmed."};return{status:response.status<500?"FAILED":"UNKNOWN",detail:`Email provider returned HTTP ${response.status}.`};
  }
  const template=watiTemplate(row.event.kind),base=process.env.WATI_API_BASE_URL?.replace(/\/$/,""),token=process.env.WATI_API_TOKEN?.replace(/^Bearer\s+/i,"").trim();
  if(!template||!base||!token)return{status:"SETUP_REQUIRED",detail:"Configure the approved recruitment WhatsApp template."};
  let target;try{target=new URL(base);if(target.protocol!=="https:"||target.username||target.password)throw Error();}catch{return{status:"SETUP_REQUIRED",detail:"WATI must use a valid HTTPS API base URL."};}
  // Approved templates use candidate_name and recruitment_update; private feedback is never included.
- const response=await fetch(`${target.toString().replace(/\/$/,"")}/api/v1/sendTemplateMessage?whatsappNumber=${encodeURIComponent(row.event.toMobile)}`,{method:"POST",headers:{Authorization:`Bearer ${token}`,Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({template_name:template,broadcast_name:`recruitment_${row.id}`,parameters:[{name:"candidate_name",value:row.event.body.split("\n\n")[0].replace(/^Hello /,"").replace(/,$/,"")},{name:"recruitment_update",value:row.event.body.split("\n\n")[1].replace(/\s+/g," ")}]}),signal:AbortSignal.timeout(8000)});
+ const response=await fetch(`${target.toString().replace(/\/$/,"")}/api/v1/sendTemplateMessage?whatsappNumber=${encodeURIComponent(row.event.toMobile)}`,{method:"POST",headers:{Authorization:`Bearer ${token}`,Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify({template_name:template,broadcast_name:`recruitment_${row.id}`,parameters:[{name:"candidate_name",value:body.split("\n\n")[0].replace(/^Hello /,"").replace(/,$/,"")},{name:"recruitment_update",value:body.split("\n\n")[1].replace(/\s+/g," ")}]}),signal:AbortSignal.timeout(8000)});
  const data=await response.json().catch(()=>null);if(response.ok&&data?.result===true)return{status:"ACCEPTED",providerId:String(data.messageId||data.message?.id||data.id||"").slice(0,200)||null,detail:"Accepted by WhatsApp provider; delivery is not confirmed."};return{status:response.status>=500||response.ok&&!data?"UNKNOWN":"FAILED",detail:response.ok?"WhatsApp provider did not confirm acceptance.":`WhatsApp provider returned HTTP ${response.status}.`};
 }
 export async function dispatchRecruitmentMessages(eventId?:string){

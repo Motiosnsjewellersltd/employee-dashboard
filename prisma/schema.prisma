@@ -646,6 +646,7 @@ model DailyQuizGameAttempt {
 model RecruitmentCandidate {
   id String @id @default(cuid())
   applicationNumber String @unique
+  publicApplicationNumber String? @unique
   firstName String
   lastName String
   mobile String
@@ -747,4 +748,9 @@ model RecruitmentIntakeLimit {
   count Int @default(0)
   expiresAt DateTime
   @@index([expiresAt])
+}
+
+model RecruitmentSequence {
+  id String @id
+  value Int @default(0)
 }

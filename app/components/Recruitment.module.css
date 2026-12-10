@@ -43,3 +43,19 @@
 .candidateActions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:max-content}
 .candidateActions button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:38px;margin:0;padding:8px 12px;white-space:nowrap;border-radius:9px}
 .draftStatus{margin:8px 0 0}
+
+.dialog:has(.successCard){width:min(440px,calc(100vw - 24px));border-radius:22px}
+.dialog:has(.successCard) .dialogHeader{display:none}
+.successCard{text-align:center;padding:12px 4px;animation:recruitmentSuccessCard .3s ease-out}
+.successTick{width:112px;height:112px;margin:2px auto 12px;display:block;overflow:visible}
+.successCircle{transform-origin:50% 50%;animation:recruitmentSuccessPop .45s ease-out both}
+.successCheckLine{stroke-dasharray:80;stroke-dashoffset:0;animation:recruitmentSuccessDraw .65s .2s ease both}
+.successCard h2{font-size:24px!important;line-height:1.25;margin:8px 0 14px!important;color:#075f9e}
+.successCard p{line-height:1.5;color:#4b697e}
+.successNumber{margin:18px 0;padding:14px;background:#eff8ff;border:1px solid #cde8f7;border-radius:12px;overflow-wrap:anywhere}
+.successNumber strong{display:block;margin-top:5px;font-size:20px;color:#123653}
+.successCard button{min-width:140px;min-height:44px;margin-top:12px}
+@keyframes recruitmentSuccessCard{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes recruitmentSuccessPop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes recruitmentSuccessDraw{from{stroke-dashoffset:80}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.successCard,.successCircle,.successCheckLine{animation:none}}
