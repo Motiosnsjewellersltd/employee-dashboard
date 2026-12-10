@@ -10,8 +10,4 @@ export function recruitmentPostChoices(values:string[]){return [...new Set(value
 
 // Keep ISO month values in storage; use month/year consistently in candidate views.
 export function recruitmentMonthYear(value:unknown){const text=String(value||'');const match=text.match(/^(\d{4})-(\d{2})$/);return match?`${match[2]}/${match[1]}`:text;}
-export function recruitmentPercentageInput(value:string){
- const text=value.replace(/%/g,'').replace(/[^0-9.]/g,'');
- if(text.includes('.')){const [whole,...fraction]=text.split('.');return whole.slice(0,2)+'.'+fraction.join('').slice(0,2);}
- const digits=text.slice(0,4);return digits.length>2?digits.slice(0,2)+'.'+digits.slice(2):digits;
-}
+export function recruitmentPercentageInput(value:string){const digits=value.replace(/\D/g,'').slice(0,4);return digits.length>=2?digits.slice(0,2)+'.'+digits.slice(2):digits;}

@@ -33,3 +33,10 @@
 .percentageInput {box-sizing:border-box;height:42px;min-width:0}
 .percentageInput input {height:100%}
 .enteredCard>div {min-width:0;overflow-wrap:anywhere}
+
+/* Keep the live view and saved photograph in the same direction and full frame. */
+.livePhoto video {transform:none}
+.livePhoto video,.livePhoto img {object-fit:contain}
+.duplicateAlert {padding:14px;border:1px solid #e8bc70;border-radius:12px;background:#fffbef;margin:14px 0}
+.dangerButton {color:#b42332!important;border:1px solid #edb3bb!important;background:#fff4f4!important}
+.trackingLink {display:block;overflow-wrap:anywhere;margin:8px 0}

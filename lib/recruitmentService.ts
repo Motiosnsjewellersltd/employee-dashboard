@@ -51,8 +51,18 @@ export async function updateRecruitmentCandidate(id:string,body:any,actor:{id:st
   await tx.recruitmentInterview.updateMany({where:{candidateId:id,cancelledAt:null,scheduledAt:{gt:new Date() }},data:{cancelledAt:new Date()}});
   let interview;if(schedule)interview=await tx.recruitmentInterview.create({data:{candidateId:id,...schedule}});
   const updated=await tx.recruitmentCandidate.update({where:{id},data:{status,...(joining?{profile:{...(current.profile as Record<string,any>),joining:{scheduledAt:joining.scheduledAt.toISOString(),location:joining.location,mode:joining.mode}}}:{}),version:{increment:1}}});
-  const kind=current.status==="SCHEDULED"&&status==="SCHEDULED"?"RESCHEDULED":status;
+  const kind=current.status===status&&["SCHEDULED","NEXT_ROUND"].includes(status)?"RESCHEDULED":status;
   const event=await queueRecruitmentEvent(tx,updated,kind,`status:${id}:${updated.version}`,actor.name,{email:body.channels?.email===true,whatsapp:body.channels?.whatsapp===true},joining||interview);eventId=event.id;
   return updated;
  });if(eventId)await dispatchRecruitmentMessages(eventId).catch(()=>null);return result;
+}
+
+export async function deleteRecruitmentCandidate(id:string,version:number,actor:{role:string}){
+ if(actor.role!=='ADMIN')throw new RecruitmentError('Only Admin can permanently delete candidates.',403);
+ return prisma.$transaction(async tx=>{await tx.$queryRaw`SELECT "id" FROM "RecruitmentCandidate" WHERE "id" = ${id} FOR UPDATE`;
+ const c=await tx.recruitmentCandidate.findUnique({where:{id}});if(!c)throw new RecruitmentError('Candidate not found.',404);
+ if(!Number.isInteger(version)||version!==c.version)throw new RecruitmentError('Candidate changed. Refresh before deleting.',409);
+ if(await tx.recruitmentDelivery.count({where:{event:{candidateId:id},status:'PROCESSING'}}))throw new RecruitmentError('A message is being processed. Retry after it finishes.',409);
+ // Recruitment foreign keys cascade to interviews, events, deliveries and private files.
+ await tx.recruitmentCandidate.delete({where:{id}});return {deleted:true};});
 }

@@ -1,0 +1,6 @@
+'use client';
+import {useState} from 'react';
+import RecruitmentDialog from './RecruitmentDialog';
+import {recruitmentApi} from '@/lib/recruitmentClient';
+import styles from './Recruitment.module.css';
+export default function RecruitmentDeleteDialog({candidate,onClose,onDeleted}:{candidate:{id:string;version:number;firstName:string;lastName:string};onClose:()=>void;onDeleted:()=>void}){const[busy,setBusy]=useState(false),[error,setError]=useState('');return <RecruitmentDialog title="Delete Candidate Permanently" onClose={()=>!busy&&onClose()}><p>Delete {candidate.firstName} {candidate.lastName} and all recruitment data?</p><p>The application, photo, resume, interviews and recruitment message history will be permanently removed. An employee record already created from this application will be kept.</p>{error&&<p role="alert" className={styles.error}>{error}</p>}<div className={styles.actions}><button className="light" disabled={busy} onClick={onClose}>Cancel</button><button className={styles.dangerButton} disabled={busy} onClick={async()=>{setBusy(true);try{await recruitmentApi('/api/recruitment/candidates/'+candidate.id,{version:candidate.version},'DELETE');onDeleted();}catch(e){setError(e instanceof Error?e.message:'Candidate could not be deleted.');}finally{setBusy(false);}}}>{busy?'Deleting…':'Delete Permanently'}</button></div></RecruitmentDialog>;}

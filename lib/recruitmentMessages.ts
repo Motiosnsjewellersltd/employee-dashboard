@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/prisma";
+import {recruitmentTrackingUrl} from '@/lib/recruitmentTracking';
 import { recruitmentMessage } from "@/lib/recruitmentPolicy";
 export function recruitmentConnections(){return{email:Boolean(process.env.RECRUITMENT_RESEND_API_KEY&&process.env.RECRUITMENT_EMAIL_FROM),whatsapp:Boolean(process.env.WATI_API_BASE_URL&&process.env.WATI_API_TOKEN&&process.env.RECRUITMENT_WATI_TEMPLATES)};}
 export async function queueRecruitmentEvent(tx:any,candidate:any,kind:string,key:string,actorName:string,channels:{email?:boolean;whatsapp?:boolean},interview?:any){
- const message=recruitmentMessage(candidate,kind,interview);
+ const message=recruitmentMessage(candidate,kind,interview);message.body=message.body.replace('\n\nHR Team',` Track your application: ${recruitmentTrackingUrl(candidate.id)}\n\nHR Team`);
  const expiresAt=interview?new Date(interview.scheduledAt):new Date(Date.now()+7*86400000);
  const event=await tx.recruitmentEvent.upsert({where:{dedupeKey:key},update:{},create:{candidateId:candidate.id,dedupeKey:key,kind,status:candidate.status,...message,toEmail:candidate.email,toMobile:candidate.mobile,expiresAt,actorName,deliveries:{create:[...(channels.email&&candidate.emailConsent&&candidate.email?[{channel:"EMAIL"}]:[]),...(channels.whatsapp&&candidate.whatsappConsent?[{channel:"WHATSAPP"}]:[])]}}});return event;
 }
@@ -25,10 +26,16 @@ export async function dispatchRecruitmentMessages(eventId?:string){
  const connections=recruitmentConnections(),ready=[...(connections.email?["EMAIL"]:[]),...(connections.whatsapp?["WHATSAPP"]:[])];
  const rows=await prisma.recruitmentDelivery.findMany({where:{...(eventId?{eventId}:{}),OR:[{status:"QUEUED"},{status:"SETUP_REQUIRED",channel:{in:ready}}]},include:{event:{include:{candidate:true}}},orderBy:{createdAt:"asc"},take:12});
  for(let i=0;i<rows.length;i+=4)await Promise.all(rows.slice(i,i+4).map(async row=>{
-  const claim=await prisma.recruitmentDelivery.updateMany({where:{id:row.id,status:row.status},data:{status:"PROCESSING",attemptedAt:new Date()}});if(!claim.count)return;
-  const fresh=await prisma.recruitmentCandidate.findUnique({where:{id:row.event.candidateId}});
-  const allowed=fresh&&!fresh.deletedAt&&fresh.status===row.event.status&&row.event.expiresAt>new Date()&&(row.channel==="EMAIL"?fresh.emailConsent&&fresh.email===row.event.toEmail:fresh.whatsappConsent&&fresh.mobile===row.event.toMobile);
-  if(!allowed){await prisma.recruitmentDelivery.update({where:{id:row.id},data:{status:"CANCELLED",detail:"The update expired, was superseded, or the recipient/consent changed."}});return;}
+  // A delete and a send claim must share the candidate lock. Once PROCESSING,
+  // Admin deletion waits until the send result is recorded.
+  const claimed=await prisma.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT "id" FROM "RecruitmentCandidate" WHERE "id" = ${row.event.candidateId} FOR UPDATE`;
+   const claim=await tx.recruitmentDelivery.updateMany({where:{id:row.id,status:row.status},data:{status:"PROCESSING",attemptedAt:new Date()}});if(!claim.count)return false;
+   const fresh=await tx.recruitmentCandidate.findUnique({where:{id:row.event.candidateId}});
+   const allowed=fresh&&!fresh.deletedAt&&fresh.status===row.event.status&&row.event.expiresAt>new Date()&&(row.channel==="EMAIL"?fresh.emailConsent&&fresh.email===row.event.toEmail:fresh.whatsappConsent&&fresh.mobile===row.event.toMobile);
+   if(!allowed){await tx.recruitmentDelivery.update({where:{id:row.id},data:{status:"CANCELLED",detail:"The update expired, was superseded, or the recipient/consent changed."}});return false;}
+   return true;
+  });if(!claimed)return;
   let result:{status:string;providerId?:string|null;detail:string};try{result=await transport(row);}catch{result={status:"UNKNOWN",detail:"The provider response is not confirmed. Check provider history before resending."};}
   await prisma.recruitmentDelivery.update({where:{id:row.id},data:{...result,...(result.status==="ACCEPTED"?{acceptedAt:new Date()}:{} )}});
  }));

@@ -1,0 +1,4 @@
+import type {Metadata} from 'next';
+import RecruitmentTracking from '@/app/components/RecruitmentTracking';
+export const metadata:Metadata={title:'Application Status | Motisons Jewellers',robots:{index:false,follow:false},referrer:'no-referrer'};
+export default async function Page({params}:{params:Promise<{token:string}>}){return <RecruitmentTracking token={(await params).token}/>;}

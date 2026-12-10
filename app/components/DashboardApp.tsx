@@ -1663,7 +1663,7 @@ floorTeam: "My Team",
         <select aria-label="Branch filter" value={filters.branch} onChange={e => setFilters({ ...filters, branch: e.target.value })}><option value="All">All Branches</option>{branches.map(b => <option key={b}>{b}</option>)}</select>
       </div>} /></section>}
       {section === "add" && isAdmin && showAddUpload && (canAddEmployee || canUploadLeaves) && <AddUploadCenter canAddEmployee={canAddEmployee} canUploadLeaves={canUploadLeaves} onEmployeeSaved={() => { loadEmployees(); setSection("employees"); }} />}
-      {section === "recruitment" && isAdmin && <RecruitmentDashboard employees={employees} onEmployeeSaved={() => { void loadEmployees(); }} renderEmployeeForm={canAddEmployee ? (initial, onSaved) => <EmployeeForm initialValues={initial} onSaved={onSaved} /> : undefined} />}
+      {section === "recruitment" && isAdmin && <RecruitmentDashboard canDelete={session.role === "ADMIN"} employees={employees} onEmployeeSaved={() => { void loadEmployees(); }} renderEmployeeForm={canAddEmployee ? (initial, onSaved) => <EmployeeForm initialValues={initial} onSaved={onSaved} /> : undefined} />}
       {section === "leaveRequests" && showLeaveRequests && <LeaveRequests session={session} canReview={canReviewLeaveRequests} />}
       {section === "officialDuty" && <OfficialDutyPanel session={session} />}
 {section === "helpTickets" && showHelpTickets && (
@@ -2491,7 +2491,7 @@ function AddUploadCenter({ canAddEmployee, canUploadLeaves, onEmployeeSaved }: {
   </>;
 }
 
-function EmployeeForm({ onSaved, initialValues }: { onSaved: (id?: string) => void; initialValues?: { name?: string; mobile?: string; dob?: string; designation?: string; department?: string; branch?: string } }) {
+function EmployeeForm({ onSaved, initialValues }: { onSaved: (id?: string) => void; initialValues?: { name?: string; mobile?: string; dob?: string; designation?: string; department?: string; branch?: string; doj?: string; candidateId?: string; candidateVersion?: number; photoUrl?: string } }) {
   const [form, setForm] = useState<any>({
   role: "EMPLOYEE",
   status: "ACTIVE",
@@ -2511,7 +2511,7 @@ managerScope: "",
     e.preventDefault();
     setMsg("Saving employee...");
     try {
-      const data = await api("/api/employees", { method: "POST", body: JSON.stringify(initialValues ? { ...form, role: "EMPLOYEE" } : form) });
+      const data = await api(initialValues?.candidateId ? `/api/recruitment/candidates/${initialValues.candidateId}/employee` : "/api/employees", { method: "POST", body: JSON.stringify(initialValues ? { ...form, version: initialValues.candidateVersion, role: "EMPLOYEE" } : form) });
       if (file) {
         const fd = new FormData();
         fd.append("photo", file);
@@ -2547,7 +2547,7 @@ managerScope: "",
     } catch (e: any) { setMsg(e.message); }
   }
 
-  const field = (k: string, label: string, type = "text") => <div><label>{label}</label><input type={type} value={form[k] || ""} onChange={e => setForm({ ...form, [k]: e.target.value })} /></div>;
+  const field = (k: string, label: string, type = "text") => <div><label>{label}</label><input type={type} readOnly={Boolean(initialValues?.candidateId && k === "mobile")} value={form[k] || ""} onChange={e => setForm({ ...form, [k]: e.target.value })} /></div>;
 
   return <section className="panel"><h1>Add Employee</h1>
     {!initialValues && <><UploadFormatDownload type="employees" />
@@ -2659,7 +2659,7 @@ managerScope: "",
 {field("doj", "Date of Joining", "date")}
       <div><label>Exit / Leave Date</label><input type="date" value={form.exitDate || ""} onChange={e => setForm({ ...form, exitDate: e.target.value, status: e.target.value ? "INACTIVE" : form.status })} /></div>
       <div><label>Status</label><select value={form.status} disabled={Boolean(form.exitDate)} onChange={e => setForm({ ...form, status: e.target.value })}><option>ACTIVE</option><option>INACTIVE</option></select>{form.exitDate && <small>Exit/Leave Date automatically sets status to INACTIVE.</small>}</div>
-      <div><label>Photo</label><input type="file" accept="image/*" onChange={e => setFile(e.target.files?.[0] || null)} /></div>
+      {initialValues?.photoUrl && <img src={initialValues.photoUrl} alt="Candidate live photograph" style={{width:80,height:100,objectFit:"contain"}}/>}<div><label>Photo</label><input type="file" accept="image/*" onChange={e => setFile(e.target.files?.[0] || null)} /></div>
       <button className="primary">Save Employee</button>{msg && <div className="msg warn">{msg}</div>}
     </form>
   </section>;
