@@ -80,7 +80,6 @@ export default function RecruitmentLivePhoto({photo,onCapture,existingPhoto=fals
   <div className={styles.actions}>
    {active?<><button type="button" className="primary" disabled={processing} onClick={()=>void capture()}>{processing?'Processing Photo…':'Take Photo'}</button><button type="button" className="light" onClick={close}>Close Camera</button></>:<><button type="button" className="light" disabled={starting||processing} onClick={()=>void open()}>{starting?'Opening Camera…':error?'Retry Camera':photo||existingPhoto?'Retake Live Photo':'Open Camera'}</button>{starting&&<button type="button" className="light" onClick={close}>Cancel</button>}</>}
   </div>
-  <small style={{flexBasis:'100%'}}>Take a new photo using the live camera. Gallery and photo file selection are not available.</small>
   {starting&&<small role="status">Allow camera access when prompted by your browser.</small>}
   {processing&&<small role="status">Preparing photo…</small>}
   {error&&<p role="alert" className={styles.error}>{error}</p>}
