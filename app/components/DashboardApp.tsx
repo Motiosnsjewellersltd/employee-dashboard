@@ -1663,7 +1663,7 @@ floorTeam: "My Team",
         <select aria-label="Branch filter" value={filters.branch} onChange={e => setFilters({ ...filters, branch: e.target.value })}><option value="All">All Branches</option>{branches.map(b => <option key={b}>{b}</option>)}</select>
       </div>} /></section>}
       {section === "add" && isAdmin && showAddUpload && (canAddEmployee || canUploadLeaves) && <AddUploadCenter canAddEmployee={canAddEmployee} canUploadLeaves={canUploadLeaves} onEmployeeSaved={() => { loadEmployees(); setSection("employees"); }} />}
-      {section === "recruitment" && isAdmin && <RecruitmentDashboard canDelete={session.role === "ADMIN"} employees={employees} onEmployeeSaved={() => { void loadEmployees(); }} renderEmployeeForm={canAddEmployee ? (initial, onSaved) => <EmployeeForm initialValues={initial} onSaved={onSaved} /> : undefined} />}
+      {section === "recruitment" && isAdmin && <RecruitmentDashboard draftOwner={session.id} canDelete={session.role === "ADMIN"} employees={employees} onEmployeeSaved={() => { void loadEmployees(); }} renderEmployeeForm={canAddEmployee ? (initial, onSaved) => <EmployeeForm initialValues={initial} onSaved={onSaved} /> : undefined} />}
       {section === "leaveRequests" && showLeaveRequests && <LeaveRequests session={session} canReview={canReviewLeaveRequests} />}
       {section === "officialDuty" && <OfficialDutyPanel session={session} />}
 {section === "helpTickets" && showHelpTickets && (

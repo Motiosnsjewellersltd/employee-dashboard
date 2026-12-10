@@ -3,7 +3,7 @@ import {recruitmentTrackingUrl} from '@/lib/recruitmentTracking';
 import { recruitmentMessage } from "@/lib/recruitmentPolicy";
 export function recruitmentConnections(){return{email:Boolean(process.env.RECRUITMENT_RESEND_API_KEY&&process.env.RECRUITMENT_EMAIL_FROM),whatsapp:Boolean(process.env.WATI_API_BASE_URL&&process.env.WATI_API_TOKEN&&process.env.RECRUITMENT_WATI_TEMPLATES)};}
 export async function queueRecruitmentEvent(tx:any,candidate:any,kind:string,key:string,actorName:string,channels:{email?:boolean;whatsapp?:boolean},interview?:any){
- const message=recruitmentMessage(candidate,kind,interview);message.body=message.body.replace('\n\nHR Team',` Track your application: ${recruitmentTrackingUrl(candidate.id)}\n\nHR Team`);
+ const message=recruitmentMessage(candidate,kind,interview);message.body=message.body.replace('\n\nHR Team',`\nTrack your application status: ${recruitmentTrackingUrl(candidate.id)}\n\nHR Team`);
  const expiresAt=interview?new Date(interview.scheduledAt):new Date(Date.now()+7*86400000);
  const event=await tx.recruitmentEvent.upsert({where:{dedupeKey:key},update:{},create:{candidateId:candidate.id,dedupeKey:key,kind,status:candidate.status,...message,toEmail:candidate.email,toMobile:candidate.mobile,expiresAt,actorName,deliveries:{create:[...(channels.email&&candidate.emailConsent&&candidate.email?[{channel:"EMAIL"}]:[]),...(channels.whatsapp&&candidate.whatsappConsent?[{channel:"WHATSAPP"}]:[])]}}});return event;
 }

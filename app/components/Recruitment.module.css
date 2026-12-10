@@ -4,7 +4,6 @@
 @media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{padding:14px 10px}.stat svg{width:23px;height:23px;padding:6px}.stat span{font-size:12px}.stat b{font-size:25px}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters label:first-child{grid-column:1/-1}.grid,.columns,.info{grid-template-columns:1fr}.repeatRow{grid-template-columns:repeat(2,minmax(0,1fr))}.dialogBody{padding:14px}.dialogHeader{padding:12px 14px}.dialogHeader h2{font-size:19px}.root button,.dialog button{font-size:13px}.card{padding:13px}.heading{align-items:flex-start}.pagination{justify-content:flex-start}.root input,.root select,.root textarea,.dialog input,.dialog select,.dialog textarea{font-size:16px}}
 @media print{:global(body:has(dialog[data-recruitment-print]))>:not(dialog[data-recruitment-print]){display:none!important}.dialog[data-recruitment-print]{display:block!important;position:static!important;inset:auto!important;max-height:none!important;height:auto!important;overflow:visible!important;width:100%!important;max-width:none!important;border:0;box-shadow:none;margin:0;padding:0}.dialog[data-recruitment-print] .dialogHeader,.printActions{display:none!important}.dialog[data-recruitment-print] .table{overflow:visible}.dialog[data-recruitment-print] table{min-width:0;font-size:11px}.dialog[data-recruitment-print] .info{grid-template-columns:repeat(3,1fr)}.dialog[data-recruitment-print] .info div{break-inside:avoid}}
 
-.rowMenu{display:inline-block;position:relative;margin-left:7px}.rowMenu summary{cursor:pointer;list-style:none;font-size:24px;color:#075f9e}.rowMenu>div{position:absolute;right:0;z-index:4;min-width:150px;background:white;box-shadow:0 6px 24px #10324d22;border:1px solid #c8e5f7;border-radius:10px;padding:7px;display:grid;gap:6px}.rowMenu>div button{white-space:nowrap}
 
 .shortTitle{display:none}@media(min-width:901px) and (max-width:1250px){.headerTitle{display:none}.shortTitle{display:inline}}
 .applicationBrand{display:flex;align-items:center;gap:18px;margin:0 0 20px;padding-bottom:16px;border-bottom:1px solid #d3e9f7}.applicationBrand img{width:82px;height:104px;object-fit:contain}.applicationBrand h1{font-size:25px}.applicationBrand p{margin:8px 0}.publicApplication{box-sizing:border-box;max-width:1100px;margin:24px auto;padding:24px;background:white;border:1px solid #c8e5f7;border-radius:18px;min-width:0}.honeypot{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}.qrPanel{text-align:center}.qrPanel svg{display:block;margin:20px auto;max-width:100%;height:auto;background:white}.qrPanel input{font-size:13px}.qrPoster{display:flex;flex-direction:column;align-items:center;gap:10px;background:white;padding:20px}.qrPoster>img{width:90px;height:110px;object-fit:contain}@media(max-width:600px){.publicApplication{margin:12px;padding:16px;max-width:calc(100% - 24px)}.applicationBrand{gap:12px}.applicationBrand img{width:64px;height:84px}.applicationBrand h1{font-size:21px}}
@@ -36,7 +35,11 @@
 
 /* Keep the live view and saved photograph in the same direction and full frame. */
 .livePhoto video {transform:none}
-.livePhoto video,.livePhoto img {object-fit:contain}
+.livePhoto video,.livePhoto img {height:auto;object-fit:contain;background:transparent;border:0;display:block}
 .duplicateAlert {padding:14px;border:1px solid #e8bc70;border-radius:12px;background:#fffbef;margin:14px 0}
 .dangerButton {color:#b42332!important;border:1px solid #edb3bb!important;background:#fff4f4!important}
 .trackingLink {display:block;overflow-wrap:anywhere;margin:8px 0}
+
+.candidateActions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:max-content}
+.candidateActions button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:64px;height:38px;margin:0;padding:8px 12px;white-space:nowrap;border-radius:9px}
+.draftStatus{margin:8px 0 0}
