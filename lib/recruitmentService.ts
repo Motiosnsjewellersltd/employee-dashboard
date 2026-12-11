@@ -1,3 +1,4 @@
+import {validateJoiningDocuments} from '@/lib/recruitmentJoining';
 import { createHash } from "node:crypto";
 import {allocateRecruitmentNumber,lockRecruitmentNumber} from '@/lib/recruitmentNumber';
 import { prisma } from "@/lib/prisma";
@@ -28,6 +29,11 @@ export async function updateRecruitmentCandidate(id:string,body:any,actor:{id:st
    if(!channels.email&&!channels.whatsapp)throw new RecruitmentError("Choose an email or WhatsApp channel.");
    if(channels.email&&(!current.emailConsent||!current.email)||channels.whatsapp&&!current.whatsappConsent)throw new RecruitmentError("Candidate consent is required for the selected channels.");
    const event=await queueRecruitmentEvent(tx,current,"TRACKING_LINK",`tracking:${id}:${current.version}:${channels.email?"e":""}${channels.whatsapp?"w":""}`,actor.name,channels);eventId=event.id;return current;
+  }
+  if(body.action==='JOINING_DOCUMENTS'){
+   if(!['ADMIN','HR'].includes(actor.role))throw new RecruitmentError('Only Admin and HR can update joining documents.',403);
+   const joiningDocuments=validateJoiningDocuments(body.documents);
+   return tx.recruitmentCandidate.update({where:{id},data:{profile:{...(current.profile as Record<string,any>),joiningDocuments,joiningDocumentsUpdatedBy:actor.name,joiningDocumentsUpdatedAt:new Date().toISOString()},version:{increment:1}}});
   }
   if(body.action==="EDIT"){const values=recruitmentApplication(body);return tx.recruitmentCandidate.update({where:{id},data:{...values,profile:{...(current.profile as Record<string,any>),...values.profile},version:{increment:1}}});}
   if(body.action==="ASSIGN_BRANCH"){const branch=recruitmentText(body.branch,80,true);return tx.recruitmentCandidate.update({where:{id},data:{branch,version:{increment:1}}});}

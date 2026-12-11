@@ -1,3 +1,4 @@
+import {recruitmentPendingDocuments} from '@/lib/recruitmentJoining';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {recruitmentPublicTrackingUrl} from '@/lib/recruitmentPublicUrl';
 import {recruitmentDisplayNumber} from '@/lib/recruitmentNumber';
@@ -15,5 +16,5 @@ export async function recruitmentTrackingView(token:string){
  if(!c||c.deletedAt)throw fail();
  // Explicit public allowlist: never return contact details, files, remarks or recommendations.
  const joining=(c.profile as any)?.joining;
- return {applicationNumber:recruitmentDisplayNumber(c),name:`${c.firstName} ${c.lastName}`.trim(),position:c.position,status:c.status,receivedAt:c.createdAt,updatedAt:c.updatedAt,interviews:c.interviews.map(i=>({scheduledAt:i.scheduledAt,location:i.location,mode:i.mode,superseded:Boolean(i.cancelledAt)})),joining:joining?{scheduledAt:joining.scheduledAt,location:joining.location}:null,history:c.events.filter(e=>!e.kind.startsWith('REMINDER')&&e.kind!=='TRACKING_LINK').map(e=>({status:e.status,kind:e.kind,at:e.createdAt}))};
+ return {applicationNumber:recruitmentDisplayNumber(c),name:`${c.firstName} ${c.lastName}`.trim(),position:c.position,status:c.status,pendingDocuments:recruitmentPendingDocuments(c.status,c.profile),receivedAt:c.createdAt,updatedAt:c.updatedAt,interviews:c.interviews.map(i=>({scheduledAt:i.scheduledAt,location:i.location,mode:i.mode,superseded:Boolean(i.cancelledAt)})),joining:joining?{scheduledAt:joining.scheduledAt,location:joining.location}:null,history:c.events.filter(e=>!e.kind.startsWith('REMINDER')&&e.kind!=='TRACKING_LINK').map(e=>({status:e.status,kind:e.kind,at:e.createdAt}))};
 }
