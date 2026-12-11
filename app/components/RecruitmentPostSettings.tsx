@@ -1,0 +1,13 @@
+"use client";
+import {useEffect,useState} from 'react';
+import {recruitmentApi} from '@/lib/recruitmentClient';
+import RecruitmentDialog from './RecruitmentDialog';
+import styles from './Recruitment.module.css';
+type Settings={allPositions:string[];positions:string[];revision:string};
+export default function RecruitmentPostSettings({onClose,onSaved}:{onClose:()=>void;onSaved:(positions:string[])=>void}){
+ const[data,setData]=useState<Settings|null>(null),[selected,setSelected]=useState<string[]>([]),[query,setQuery]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{const abort=new AbortController();recruitmentApi('/api/recruitment/posts',undefined,'GET',abort.signal).then(value=>{if(abort.signal.aborted)return;setData(value);setSelected(value.positions);}).catch(e=>{if(!abort.signal.aborted)setError(e.message);});return()=>abort.abort();},[]);
+ const visible=(data?.allPositions||[]).filter(p=>p.toLowerCase().includes(query.trim().toLowerCase()));
+ async function save(){if(!data||busy)return;setBusy(true);setError('');try{const saved=await recruitmentApi('/api/recruitment/posts',{positions:selected,revision:data.revision});onSaved(saved.positions);}catch(e){setError(e instanceof Error?e.message:'Post settings could not be saved.');}finally{setBusy(false);}}
+ return <RecruitmentDialog title="Recruitment Post Settings" onClose={()=>!busy&&onClose()}>{error&&<p className={styles.error} role="alert">{error}</p>}{!data?!error&&<p role="status">Loading posts…</p>:<><p>Select the posts to show in application forms.</p><label>Search Posts<input value={query} disabled={busy} onChange={e=>setQuery(e.target.value)}/></label><p>{selected.length} selected</p><div className={styles.actions}><button type="button" className="light" disabled={busy} onClick={()=>setSelected(data.allPositions)}>Select All</button><button type="button" className="light" disabled={busy} onClick={()=>setSelected([])}>Clear All</button></div><div style={{maxHeight:'50dvh',overflowY:'auto',padding:'4px 0'}}>{visible.map(post=><label className={styles.check} key={post}><input type="checkbox" checked={selected.includes(post)} disabled={busy} onChange={e=>setSelected(previous=>e.target.checked?[...previous,post]:previous.filter(p=>p!==post))}/>{post}</label>)}{!visible.length&&<p>No posts found.</p>}</div>{!selected.length&&<p>No posts will be available until you select at least one.</p>}<div className={styles.actions}><button type="button" className="light" disabled={busy} onClick={onClose}>Cancel</button><button type="button" className="primary" disabled={busy} onClick={()=>void save()}>{busy?'Saving…':'Save Post Settings'}</button></div></>}</RecruitmentDialog>;
+}

@@ -7,7 +7,7 @@ const allowed=['Accounts Executive','Back Office Executive','CAD DESIGNER','CASH
 const raw=[...blocked,...allowed,'Jewellery Designer','ADMIN','HR Manager','Account Manager','Casting','Driver','', 'Sales Executive'];
 const expected=[...allowed,'Manual Jewellery Designer'].sort((a,b)=>a.localeCompare(b));
 const token='a'.repeat(64);let queried=0;
-const prisma={employee:{findMany:async args=>{queried++;assert.equal(args.where.deletedAt,null);assert.equal(args.select.designation,true);return raw.map(designation=>({designation}));}},recruitmentIntakeLink:{findUnique:async()=>({id:'mock-link',token,active:true})}};
+const prisma={permissionSetting:{findUnique:async()=>null},employee:{findMany:async args=>{queried++;assert.equal(args.where.deletedAt,null);assert.equal(args.select.designation,true);return raw.map(designation=>({designation}));}},recruitmentIntakeLink:{findUnique:async()=>({id:'mock-link',token,active:true})}};
 const modules=new Map();
 function load(file){if(modules.has(file))return modules.get(file);const module={exports:{}};modules.set(file,module.exports);const source=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS},reportDiagnostics:true});assert.equal((source.diagnostics||[]).filter(d=>d.category===ts.DiagnosticCategory.Error).length,0,file);vm.runInNewContext(source.outputText,{module,exports:module.exports,process:{env:{JWT_SECRET:'only-for-mocked-test'}},require:n=>{if(n==='./prisma'||n==='@/lib/prisma')return{prisma};if(n==='@/lib/auth')return{requireSession:async()=>({role:'HR'})};if(n==='./recruitmentMessages')return{queueRecruitmentEvent:async()=>{throw Error('Unexpected write')},dispatchRecruitmentMessages:async()=>{throw Error('Unexpected send')}};if(n.startsWith('@/'))return load(n.slice(2)+'.ts');if(n.startsWith('.'))return load(path.posix.join(path.posix.dirname(file),n)+'.ts');return require(n)},Date,Intl,Buffer,Response,Request,File,URL,console},{filename:file});return module.exports;}
 (async()=>{
@@ -19,6 +19,6 @@ function load(file){if(modules.has(file))return modules.get(file);const module={
  const intake=load('lib/recruitmentIntake.ts');const files={photo:new File(['photo'],'live.jpg'),resume:new File(['resume'],'resume.pdf')};
  for(const position of blocked)await assert.rejects(()=>intake.submitRecruitmentIntake(token,{requestId:'request-id-1234567890',position},files,'mock-ip'),/Choose a post from the available designations/);
  assert(queried>=blocked.length+2);
- const form=fs.readFileSync(path.join(root,'app/components/RecruitmentApplication.tsx'),'utf8');assert.match(form,/posts\s*=\s*recruitmentPostChoices\(/);assert.match(form,/posts\.map\(/);
+ const form=fs.readFileSync(path.join(root,'app/components/RecruitmentApplication.tsx'),'utf8');assert.match(form,/positions.*map\(recruitmentPostLabel\)/);assert(!form.includes('posts=recruitmentPostChoices('));assert.match(form,/posts\.map\(/);
  console.log('PASS: screenshot titles and spelling variants excluded in shared dropdown filter and actual QR API, rejected on public submission; Production Manager, Accounts Executive and other legitimate options retained.');
 })().catch(e=>{console.error(e);process.exitCode=1});
